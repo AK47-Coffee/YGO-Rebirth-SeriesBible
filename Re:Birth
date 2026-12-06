@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yu-Gi-Oh! Re:Birth</title>
+
+<!--
+=====================================================================
+ YU-GI-OH! RE:BIRTH  -  MENU, STORY MODE, BOOK, EARTH  (index.html)
+=====================================================================
+ Keep this file and these folders together (same place on GitHub):
+
+   index.html
+   assets/
+     images/   <- backgrounds, logo, button pictures, cards, spheres
+     gifs/     <- animated backgrounds / zoom effect
+     audio/    <- music (bgm) and sound effects (sfx)
+
+ There is NO design on purpose. Buttons are clickable boxes
+ ("hitboxes") with a thin dashed outline. Press D to hide/show them.
+
+ HOW THE SCREENS CONNECT
+   MAIN MENU --(Story Mode)--> STORY MODE (chapter cards)
+   STORY MODE --(Book, top-right)--> BOOK (7 universe spheres)
+   BOOK --(Re:Birth sphere, zoom)--> EARTH (spinnable planet)
+   Every screen has a Return button (bottom-left) going back one step.
+=====================================================================
+-->
+
+<style>
+  /* ---------- COLORS (change these later when you add a design) ---------- */
+  :root {
+    --page-bg: #ffffff;
+    --text: #111111;
+    --outline: #888888;
+    --hover: rgba(128, 128, 128, 0.25);
+    --locked: rgba(128, 128, 128, 0.35);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --page-bg: #111111;
+      --text: #eeeeee;
+      --outline: #888888;
+      --hover: rgba(200, 200, 200, 0.2);
+      --locked: rgba(200, 200, 200, 0.25);
+    }
+  }
+
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--page-bg); color: var(--text);
+    font-family: sans-serif; overflow: hidden;
+  }
+
+  /* ---------- STAGE ----------
+     Fixed 16:9 box that scales to the window. Hitboxes are positioned
+     in PERCENT of the stage, so they stay lined up with your art. */
+  #stage {
+    position: relative;
+    width: min(100vw, 177.78vh);
+    height: min(56.25vw, 100vh);
+    margin: 0 auto; top: 50%; transform: translateY(-50%);
+    background: var(--page-bg); overflow: hidden;
+  }
+
+  .layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  .screen { position: absolute; inset: 0; display: none; }   /* one screen visible at a time */
+  .screen.active { display: block; }
+
+  /* ---------- HITBOX ---------- */
+  .hitbox {
+    position: absolute; box-sizing: border-box;
+    border: 1px dashed var(--outline);
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center;
+    font-size: clamp(10px, 1.6vw, 22px);
+    user-select: none; background: transparent;
+  }
+  .hitbox:hover, .hitbox:focus-visible { background: var(--hover); }
+  .hitbox img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+
+  #stage.hide-debug .hitbox { border-color: transparent; }
+  #stage.hide-debug .hitbox .label { visibility: hidden; }
+
+  /* ---------- STORY MODE: CHAPTER CARDS ---------- */
+  #carousel { position: absolute; inset: 0; touch-action: pan-y; }
+  .card {
+    top: 18%; width: 22%; height: 64%;       /* vertical rectangle */
+    flex-direction: column;
+    transition: left 0.25s ease;             /* slide animation between chapters */
+  }
+  .card.current { border: 2px solid var(--outline); }
+  .card.locked  { background: var(--locked); }
+  .card .lock-text { margin-top: 6px; }
+
+  /* ---------- BOOK: UNIVERSE SPHERES ---------- */
+  #universes { position: absolute; inset: 0; touch-action: pan-y; }
+  .sphere { width: 14%; aspect-ratio: 1 / 1; border-radius: 50%; transform-origin: center; }
+  /* Zoom animation: the chosen sphere grows, the others fade out */
+  #universes.zooming .sphere:not(.zoom-target) { opacity: 0; transition: opacity 0.5s; }
+  .sphere.zoom-target { transform: scale(16); z-index: 5; transition: transform var(--zoom-ms, 1500ms) ease-in; }
+
+  /* ---------- EARTH SCREEN ---------- */
+  #earthWorld { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+  #planet { position: absolute; border-radius: 50%; }
+  .city { width: 9%; aspect-ratio: 1 / 1; border-radius: 50%; transform: translate(-50%, -50%); }
+
+  #status { position: absolute; left: 1%; top: 1%; font-size: clamp(10px, 1.2vw, 16px); }
+</style>
+</head>
+
+<body>
+<div id="stage">
+
+  <!-- ===================================================================
+       BACKGROUND LAYERS (shared by all screens)
+       =================================================================== -->
+
+  <!-- [BACKGROUND IMAGE]  1920x1080 (16:9). Path: assets/images/menu_background.png
+       Remove the comment markers to turn it on. -->
+  <!-- <img class="layer" src="assets/images/menu_background.png" alt=""> -->
+
+  <!-- [BACKGROUND GIF]  Animated background on top of the image.
+       Path: assets/gifs/menu_background.gif -->
+  <!-- <img class="layer" src="assets/gifs/menu_background.gif" alt=""> -->
+
+
+  <!-- ###################################################################
+       SCREEN 1: MAIN MENU
+       data-action = what the button does (see handleAction() in script)
+       left/top/width/height = hitbox position in % of the screen
+       ################################################################### -->
+  <div class="screen active" id="screen-menu">
+
+    <!-- [LOGO]  Title art. Path: assets/images/logo.png -->
+    <!-- <img src="assets/images/logo.png" alt="Re:Birth" style="position:absolute; left:25%; top:3%; width:50%;"> -->
+
+    <div class="hitbox" tabindex="0" role="button" data-action="classic"
+         style="left:35%; top:25%; width:30%; height:7%;">
+      <span class="label">Classic Game</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_classic.png -->
+    </div>
+
+    <div class="hitbox" tabindex="0" role="button" data-action="story"
+         style="left:35%; top:34%; width:30%; height:7%;">
+      <span class="label">Story Mode</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_story.png -->
+    </div>
+
+    <div class="hitbox" tabindex="0" role="button" data-action="deck"
+         style="left:35%; top:43%; width:30%; height:7%;">
+      <span class="label">Deck</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_deck.png -->
+    </div>
+
+    <div class="hitbox" tabindex="0" role="button" data-action="shop"
+         style="left:35%; top:52%; width:30%; height:7%;">
+      <span class="label">Shop</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_shop.png -->
+    </div>
+
+    <div class="hitbox" tabindex="0" role="button" data-action="settings"
+         style="left:35%; top:61%; width:30%; height:7%;">
+      <span class="label">Settings</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_settings.png -->
+    </div>
+
+    <div class="hitbox" tabindex="0" role="button" data-action="credits"
+         style="left:35%; top:70%; width:30%; height:7%;">
+      <span class="label">Credits</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_credits.png -->
+    </div>
+
+    <!-- [EXIT]  Browsers often block closing a tab. Works in an .exe/.apk. -->
+    <div class="hitbox" tabindex="0" role="button" data-action="exit"
+         style="left:35%; top:79%; width:30%; height:7%;">
+      <span class="label">Exit</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_exit.png -->
+    </div>
+  </div>
+
+
+  <!-- ###################################################################
+       SCREEN 2: STORY MODE (chapter cards)
+       Cards are made by the script (see CHAPTERS list) inside #carousel.
+       Swipe / drag left-right (or arrow keys) to move between chapters.
+       Chapter 2 and up are locked until the one before it is finished.
+       ################################################################### -->
+  <div class="screen" id="screen-story">
+
+    <!-- [STORY BACKGROUND]  Path: assets/images/story_background.png -->
+    <!-- <img class="layer" src="assets/images/story_background.png" alt=""> -->
+
+    <div id="carousel"></div>
+
+    <!-- [RETURN]  Bottom-left. Back to the main menu. -->
+    <div class="hitbox" tabindex="0" role="button" data-action="back"
+         style="left:2%; top:88%; width:12%; height:8%;">
+      <span class="label">Return</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_return.png -->
+    </div>
+
+    <!-- [BOOK]  Top-right. Opens the Book (universe spheres). Replace with your book icon. -->
+    <div class="hitbox" tabindex="0" role="button" data-action="book"
+         style="left:90%; top:3%; width:8%; height:12%;">
+      <span class="label">Book</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_book.png -->
+    </div>
+  </div>
+
+
+  <!-- ###################################################################
+       SCREEN 3: BOOK (the 7 universes)
+       Spheres are made by the script (see UNIVERSES list) inside
+       #universes, placed in a zigzag.
+       Swipe / drag left-right, arrow keys or mouse wheel to scroll.
+       ################################################################### -->
+  <div class="screen" id="screen-book">
+
+    <!-- [BOOK BACKGROUND]  Path: assets/images/book_background.png -->
+    <!-- <img class="layer" src="assets/images/book_background.png" alt=""> -->
+
+    <div id="universes"></div>
+
+    <!-- [RETURN]  Bottom-left. Back to Story Mode. -->
+    <div class="hitbox" tabindex="0" role="button" data-action="bookBack"
+         style="left:2%; top:88%; width:12%; height:8%;">
+      <span class="label">Return</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_return.png -->
+    </div>
+  </div>
+
+
+  <!-- ###################################################################
+       SCREEN 4: EARTH (inside the Re:Birth universe)
+       A planet you can spin in any direction by dragging it.
+       City hitboxes are stuck to the planet and turn with it
+       (see CITIES list).
+       ################################################################### -->
+  <div class="screen" id="screen-earth">
+
+    <!-- [EARTH BACKGROUND]  Space/stars behind the planet.
+         Path: assets/images/earth_background.png -->
+    <!-- <img class="layer" src="assets/images/earth_background.png" alt=""> -->
+
+    <div id="earthWorld">
+      <canvas id="planet"></canvas>
+      <div id="cities"></div>
+    </div>
+
+    <!-- [RETURN]  Bottom-left. Back to the Book (universe spheres). -->
+    <div class="hitbox" tabindex="0" role="button" data-action="earthBack"
+         style="left:2%; top:88%; width:12%; height:8%;">
+      <span class="label">Return</span>
+      <!-- [BUTTON IMAGE] assets/images/btn_return.png -->
+    </div>
+  </div>
+
+  <!-- [ZOOM EFFECT GIF]  Plays over the screen during the zoom into Re:Birth.
+       Set ASSETS.zoomGif in the script to turn it on. -->
+  <img class="layer" id="zoomGif" alt="" style="display:none; z-index:10; pointer-events:none;">
+
+  <!-- Shows the last thing you clicked (testing only; delete when done) -->
+  <div id="status">Press D to hide/show outlines.</div>
+</div>
+
+
+<script>
+/* =====================================================================
+   FILES LIST (images + sounds)
+   Type the file names between the quotes. "" (empty) = feature is off.
+   ===================================================================== */
+const ASSETS = {
+  bgm:       "",   // [MUSIC] loops.             example: "assets/audio/menu_theme.mp3"
+  sfxHover:  "",   // [SFX] mouse over a button.  example: "assets/audio/sfx_hover.wav"
+  sfxClick:  "",   // [SFX] any button click.     example: "assets/audio/sfx_click.wav"
+  sfxSwipe:  "",   // [SFX] changing chapter.     example: "assets/audio/sfx_swipe.wav"
+  sfxLocked: "",   // [SFX] tapping a locked chapter. example: "assets/audio/sfx_locked.wav"
+  sfxZoom:   "",   // [SFX] zooming into Re:Birth. example: "assets/audio/sfx_zoom.wav"
+  zoomGif:   "",   // [GIF] zoom effect overlay.   example: "assets/gifs/zoom.gif"
+  lockIcon:  "",   // [LOCK ICON] on locked chapters. example: "assets/images/lock_icon.png"
+
+  // [OPTIONAL BUTTON HOVER PICTURES]  Key = the button's data-action name.
+  hoverImages: {
+    // classic: "assets/images/btn_classic_hover.png",
+  }
+};
+
+
+/* =====================================================================
+   CHAPTER LIST (Story Mode cards)
+   One line per chapter. Add, remove or rename lines freely.
+   - title: shown on the card
+   - art:   [CHAPTER CARD IMAGE] tall picture for the card
+   ===================================================================== */
+const CHAPTERS = [
+  { title: "Chapter 1", art: "" },   // art example: "assets/images/chapter1_card.png"
+  { title: "Chapter 2", art: "" },
+  { title: "Chapter 3", art: "" },
+  { title: "Chapter 4", art: "" },
+  { title: "Chapter 5", art: "" },
+];
+const CARD_W = 22;       // card width in % of screen (match .card width in the CSS)
+const CARD_STEP = 26;    // distance between card centers in %
+
+
+/* =====================================================================
+   UNIVERSE LIST (Book: the 7 spheres, left to right)
+   - name:  text shown on the sphere
+   - art:   [UNIVERSE SPHERE IMAGE] square picture for the sphere
+   - enter: "earth" = zoom in and open the Earth screen.
+            Leave out for universes that are not built yet.
+   ===================================================================== */
+const UNIVERSES = [
+  { name: "Duel Monsters", art: "" },   // example art: "assets/images/universe_1.png"
+  { name: "GX!",           art: "" },   // assets/images/universe_2.png
+  { name: "5D's",          art: "" },   // assets/images/universe_3.png
+  { name: "ZEXAL",         art: "" },   // assets/images/universe_4.png
+  { name: "Arc V",         art: "" },   // assets/images/universe_5.png
+  { name: "VRAINS",        art: "" },   // assets/images/universe_6.png
+  { name: "Re:Birth",      art: "", enter: "earth" },   // assets/images/universe_7.png
+];
+
+/* Zigzag layout (numbers are % of the screen) */
+const SPHERE_W = 14;    // sphere width (keep equal to .sphere width in the CSS)
+const X0 = 15;          // center of the first sphere
+const STEP = 22;        // distance between spheres
+const Y_TOP = 32;       // center height of the "up" spheres
+const Y_BOTTOM = 68;    // center height of the "down" spheres
+
+
+/* =====================================================================
+   PLANET (Earth) SETTINGS - this is where you design/color it
+   Colors are RGB: [red, green, blue], each 0 to 255.
+   ===================================================================== */
+const PLANET = {
+  // [EARTH TEXTURE IMAGE]  OPTIONAL. A real Earth map picture: the whole world
+  // flattened into a wide 2:1 image (e.g. 2048x1024), west on the left.
+  // Example: "assets/images/earth_texture.png"
+  // Leave "" to use the built-in map (drawn in code, see GEO below).
+  // A texture works on GitHub Pages or a local server. Some browsers block it
+  // when you just double-click the file; then the built-in map is used.
+  texture: "",
+
+  sizePercent: 80,    // planet size as % of screen height
+  resolution: 480,    // sharpness in pixels. Higher = sharper but slower (360 to 640 is good)
+
+  // COLORS of the built-in map
+  ocean:      [16, 62, 135],
+  shallow:    [44, 118, 186],   // water close to the coast
+  land:       [96, 142, 72],    // normal ground (grass, farmland)
+  desert:     [208, 180, 122],
+  rainforest: [34, 98, 52],
+  forest:     [56, 96, 68],     // northern forest (taiga)
+  tundra:     [146, 154, 130],
+  mountain:   [128, 112, 92],
+  ice:        [242, 247, 251],
+  atmosphere: [110, 170, 255],  // glow around the planet
+
+  sunlight: true,                       // false = no shadow side
+  sunDirection: [-0.55, 0.35, 0.75]     // [left(-)/right(+), down(-)/up(+), toward you(+)]
+};
+
+/* Cities stuck to the planet. lat: -90 (south pole) to 90 (north pole),
+   lon: -180 to 180. Change the numbers to move them anywhere. */
+const CITIES = [
+  { name: "Genesia",   lat: -12, lon: -52 },   // food city + Genesis Academy (farmland)
+  { name: "Palingen",  lat:  47, lon:   8 },   // richest city + Rebirth Academy
+  { name: "Anastasis", lat: -18, lon: -150 },  // water city + Rising Academy (ocean islands)
+  { name: "Renatus",   lat:   2, lon:  22 },   // medicine city + Hidden Kingdom (herbs, rainforest)
+];
+
+/* Zoom animation timing (milliseconds) */
+const ZOOM_MS = 1500;      // zoom into the Re:Birth sphere
+const ARRIVE_MS = 1400;    // the planet growing into view afterwards
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+
+/* =====================================================================
+   SOUND (music starts on the first click/key because browsers require it)
+   ===================================================================== */
+const bgm = ASSETS.bgm ? new Audio(ASSETS.bgm) : null;
+if (bgm) { bgm.loop = true; bgm.volume = 0.6; }
+let musicStarted = false;
+
+function playSfx(path) {
+  if (!path) return;
+  try { new Audio(path).play().catch(() => {}); } catch (e) {}
+}
+function startMusicOnce() {
+  if (musicStarted || !bgm) return;
+  musicStarted = true;
+  bgm.play().catch(() => { musicStarted = false; });
+}
+window.addEventListener("pointerdown", startMusicOnce);
+window.addEventListener("keydown", startMusicOnce);
+
+
+/* =====================================================================
+   SCREEN SWITCHING
+   ===================================================================== */
+const stage = document.getElementById("stage");
+const statusEl = document.getElementById("status");
+
+function showScreen(name) {            // "menu", "story", "book" or "earth"
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById("screen-" + name).classList.add("active");
+  if (name === "earth") startEarth();
+}
+function currentScreen() {
+  return document.querySelector(".screen.active").id.replace("screen-", "");
+}
+
+
+/* =====================================================================
+   STORY MODE: CHAPTER PROGRESS (what is unlocked)
+   chaptersCompleted = how many chapters the player has FINISHED.
+   Chapter 1 is always open. Chapter N+1 opens when chapter N is done.
+   Saved in the browser. When a player wins the last duel of a chapter:
+        completeChapter(chapterNumber)      // e.g. completeChapter(1)
+   ===================================================================== */
+let chaptersCompleted = 0;
+try { chaptersCompleted = parseInt(localStorage.getItem("rebirth_chaptersCompleted")) || 0; } catch (e) {}
+
+function isUnlocked(index) { return index <= chaptersCompleted; }
+
+function completeChapter(chapterNumber) {
+  if (chapterNumber > chaptersCompleted) {
+    chaptersCompleted = chapterNumber;
+    try { localStorage.setItem("rebirth_chaptersCompleted", chaptersCompleted); } catch (e) {}
+    buildCards();
+  }
+}
+
+
+/* =====================================================================
+   STORY MODE: CHAPTER CARDS + SWIPING
+   ===================================================================== */
+const carousel = document.getElementById("carousel");
+let current = 0;         // which chapter is in the middle
+let cards = [];
+
+function buildCards() {
+  carousel.innerHTML = "";
+  cards = CHAPTERS.map((ch, i) => {
+    const el = document.createElement("div");
+    el.className = "hitbox card";
+    el.tabIndex = 0;
+    el.setAttribute("role", "button");
+    const locked = !isUnlocked(i);
+    if (locked) el.classList.add("locked");
+
+    if (ch.art) el.innerHTML += `<img src="${ch.art}" alt="">`;     // [CHAPTER CARD IMAGE]
+    el.innerHTML += `<span class="label">${ch.title}</span>`;
+    if (locked) {                                                    // [LOCK ICON]
+      el.innerHTML += ASSETS.lockIcon
+        ? `<img src="${ASSETS.lockIcon}" alt="Locked">`
+        : `<span class="label lock-text">Locked</span>`;
+    }
+
+    el.addEventListener("mouseenter", () => playSfx(ASSETS.sfxHover));
+    el.addEventListener("click", () => onCardClick(i));
+    el.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); }
+    });
+    carousel.appendChild(el);
+    return el;
+  });
+  layoutCards();
+}
+
+function layoutCards() {                 // current card centered, others beside it
+  cards.forEach((el, i) => {
+    el.style.left = (50 + (i - current) * CARD_STEP - CARD_W / 2) + "%";
+    el.classList.toggle("current", i === current);
+  });
+}
+
+function goToChapter(i) {
+  const next = Math.max(0, Math.min(CHAPTERS.length - 1, i));
+  if (next === current) return;
+  current = next;
+  playSfx(ASSETS.sfxSwipe);
+  layoutCards();
+  statusEl.textContent = CHAPTERS[current].title + (isUnlocked(current) ? "" : " (locked)");
+}
+
+function onCardClick(i) {
+  if (cardDragged) return;                                          // it was a swipe, not a tap
+  if (i !== current) { goToChapter(i); return; }                    // side card -> bring to middle
+  if (!isUnlocked(i)) {
+    playSfx(ASSETS.sfxLocked);
+    statusEl.textContent = CHAPTERS[i].title + " is locked. Finish " + CHAPTERS[i - 1].title + " first.";
+    return;
+  }
+  playSfx(ASSETS.sfxClick);
+  // TODO: start the chapter here (load its story/duel)
+  statusEl.textContent = "Starting " + CHAPTERS[i].title + " (not built yet)";
+}
+
+// Swipe detection for the chapter cards
+let cardStartX = null, cardDragged = false;
+const SWIPE_DISTANCE = 50;               // pixels that count as a swipe
+
+carousel.addEventListener("pointerdown", e => { cardStartX = e.clientX; cardDragged = false; });
+window.addEventListener("pointerup", e => {
+  if (cardStartX === null) return;
+  const dx = e.clientX - cardStartX;
+  cardStartX = null;
+  if (Math.abs(dx) >= SWIPE_DISTANCE && currentScreen() === "story") {
+    cardDragged = true;
+    goToChapter(dx < 0 ? current + 1 : current - 1);                // swipe left = next chapter
+  }
+});
+
+
+/* =====================================================================
+   BOOK: ZIGZAG UNIVERSE SPHERES + SCROLLING
+   ===================================================================== */
+const uni = document.getElementById("universes");
+const MAX_SCROLL = X0 + (UNIVERSES.length - 1) * STEP - 85;   // last sphere stops at 85%
+let scroll = 0;            // how far the map is scrolled (% of screen width)
+let spheres = [];
+let transitioning = false; // true while the zoom animation plays
+
+function buildUniverses() {
+  uni.innerHTML = "";
+  spheres = UNIVERSES.map((u, i) => {
+    const el = document.createElement("div");
+    el.className = "hitbox sphere";
+    el.tabIndex = 0;
+    el.setAttribute("role", "button");
+    if (u.art) el.innerHTML += `<img src="${u.art}" alt="">`;      // [UNIVERSE SPHERE IMAGE]
+    el.innerHTML += `<span class="label">${u.name}</span>`;
+    el.addEventListener("mouseenter", () => playSfx(ASSETS.sfxHover));
+    el.addEventListener("click", () => onSphereClick(i, el));
+    el.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); }
+    });
+    uni.appendChild(el);
+    return el;
+  });
+  layoutUniverses();
+}
+
+function layoutUniverses() {             // zigzag: up, down, up, down...
+  spheres.forEach((el, i) => {
+    const cx = X0 + i * STEP - scroll;
+    const cy = (i % 2 === 0) ? Y_TOP : Y_BOTTOM;
+    el.style.left = (cx - SPHERE_W / 2) + "%";
+    el.style.top  = (cy - (SPHERE_W * 16 / 9) / 2) + "%";           // keeps the sphere round
+  });
+}
+
+function scrollBy(deltaPct) {
+  scroll = Math.max(0, Math.min(MAX_SCROLL, scroll + deltaPct));
+  layoutUniverses();
+}
+
+// Swipe / drag to scroll the spheres (finger or mouse)
+let dragStartX = null, lastX = 0, dragMoved = 0, sphereDragged = false;
+
+uni.addEventListener("pointerdown", e => {
+  dragStartX = e.clientX; lastX = e.clientX; dragMoved = 0; sphereDragged = false;
+});
+window.addEventListener("pointermove", e => {
+  if (dragStartX === null || currentScreen() !== "book" || transitioning) return;
+  const dx = e.clientX - lastX;
+  lastX = e.clientX;
+  dragMoved += Math.abs(dx);
+  if (dragMoved > 6) sphereDragged = true;                          // swipe, not a tap
+  scrollBy(-dx / stage.clientWidth * 100);
+});
+window.addEventListener("pointerup", () => { dragStartX = null; });
+
+uni.addEventListener("wheel", e => {                                // mouse wheel
+  scrollBy((e.deltaX || e.deltaY) / stage.clientWidth * 100);
+}, { passive: true });
+
+function onSphereClick(i, el) {
+  if (sphereDragged || transitioning) return;
+  playSfx(ASSETS.sfxClick);
+  const u = UNIVERSES[i];
+  if (u.enter === "earth") { zoomIntoUniverse(el); return; }
+  // TODO: other universes (Duel Monsters, GX!, 5D's, ZEXAL, Arc V, VRAINS)
+  statusEl.textContent = "Clicked: " + u.name + " (not built yet)";
+}
+
+/* ---------------------------------------------------------------------
+   ZOOM ANIMATION
+   1) the Re:Birth sphere grows until it fills the screen
+   2) the Earth screen appears and the planet grows from a tiny dot
+      (like arriving at another sphere) to full size
+   --------------------------------------------------------------------- */
+function zoomIntoUniverse(el) {
+  transitioning = true;
+  const zoomMs = reduceMotion ? 1 : ZOOM_MS;
+  uni.style.setProperty("--zoom-ms", zoomMs + "ms");
+  playSfx(ASSETS.sfxZoom);
+
+  const gif = document.getElementById("zoomGif");
+  if (ASSETS.zoomGif) { gif.src = ASSETS.zoomGif; gif.style.display = "block"; }
+
+  uni.classList.add("zooming");
+  el.classList.add("zoom-target");
+
+  setTimeout(() => {
+    showScreen("earth");
+    gif.style.display = "none";
+    uni.classList.remove("zooming");                                // reset for when the player returns
+    el.classList.remove("zoom-target");
+    transitioning = false;
+
+    if (!reduceMotion) {
+      document.getElementById("earthWorld").animate(
+        [{ transform: "scale(0.05)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
+        { duration: ARRIVE_MS, easing: "ease-out" }
+      );
+    }
+  }, zoomMs);
+}
+
+
+/* =====================================================================
+   KEYBOARD: arrows scroll chapters/spheres, Escape = Return
+   ===================================================================== */
+window.addEventListener("keydown", e => {
+  const s = currentScreen();
+  if (transitioning) return;
+  if (s === "story") {
+    if (e.key === "ArrowRight") goToChapter(current + 1);
+    if (e.key === "ArrowLeft")  goToChapter(current - 1);
+    if (e.key === "Escape")     handleAction("back");
+    // U = TESTING ONLY: unlocks the next chapter (delete when done)
+    if (e.key === "u" || e.key === "U") {
+      completeChapter(Math.min(chaptersCompleted + 1, CHAPTERS.length));
+      statusEl.textContent = "Test: " + chaptersCompleted + " chapter(s) completed";
+    }
+  }
+  if (s === "book") {
+    if (e.key === "ArrowRight") scrollBy(STEP);
+    if (e.key === "ArrowLeft")  scrollBy(-STEP);
+    if (e.key === "Escape")     handleAction("bookBack");
+  }
+  if (s === "earth" && e.key === "Escape") handleAction("earthBack");
+});
+
+
+/* =====================================================================
+   EARTH: SPINNABLE PLANET
+   Drag in any direction to spin it. It keeps spinning a little after
+   you let go. City hitboxes follow the planet and hide when they turn
+   to the back side.
+   ===================================================================== */
+const planetEl = document.getElementById("planet");
+const ctx = planetEl.getContext("2d");
+const earthWorld = document.getElementById("earthWorld");
+const citiesEl = document.getElementById("cities");
+
+let size = 0;                  // planet canvas size in pixels
+let earthRunning = false;
+let earthDrag = false, ex = 0, ey = 0, edist = 0, earthDragged = false;
+let vx = 0, vy = 0;            // spin speed after letting go
+const SPIN_SPEED = 0.008;      // how fast it turns per pixel dragged
+
+// Rotation = 3x3 matrix
+let R = [[1,0,0],[0,1,0],[0,0,1]];
+
+function mul(A, B) {
+  return A.map((_, i) => [0,1,2].map(j => A[i][0]*B[0][j] + A[i][1]*B[1][j] + A[i][2]*B[2][j]));
+}
+function rotX(b) { const c = Math.cos(b), s = Math.sin(b); return [[1,0,0],[0,c,-s],[0,s,c]]; }
+function rotY(a) { const c = Math.cos(a), s = Math.sin(a); return [[c,0,s],[0,1,0],[-s,0,c]]; }
+function apply(M, v) { return [0,1,2].map(i => M[i][0]*v[0] + M[i][1]*v[1] + M[i][2]*v[2]); }
+// latitude/longitude (degrees) -> point on a ball (x right, y up, z toward you)
+function sph(lat, lon) {
+  const p = lat * Math.PI / 180, l = lon * Math.PI / 180;
+  return [Math.cos(p) * Math.sin(l), Math.sin(p), Math.cos(p) * Math.cos(l)];
+}
+function spin(a, b) { R = mul(mul(rotX(b), rotY(a)), R); }        // a = left/right, b = up/down (radians)
+spin(0, 0.4);   // starting tilt
+
+// One hitbox per city (made once)
+const cityEls = CITIES.map(c => {
+  const el = document.createElement("div");
+  el.className = "hitbox city";
+  el.tabIndex = 0;
+  el.setAttribute("role", "button");
+  el.innerHTML = `<span class="label">${c.name}</span>`;           // [CITY ICON] could go here as <img>
+  el.addEventListener("click", () => {
+    if (earthDragged) return;
+    playSfx(ASSETS.sfxClick);
+    // TODO: open this city's page (Genesia / Palingen / Anastasis / Renatus)
+    statusEl.textContent = "Clicked: " + c.name + " (not built yet)";
+  });
+  el.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); }
+  });
+  citiesEl.appendChild(el);
+  return el;
+});
+
+/* ---------------------------------------------------------------------
+   BUILT-IN WORLD MAP (GEO)
+   Hand-drawn outlines of the continents, islands, lakes and climate zones.
+   Each shape is a list of  lon,lat  pairs going around its edge:
+   lon = -180 (west) to 180 (east), lat = -90 (south) to 90 (north).
+   They are approximate (drawn from memory, not survey data). For a
+   photo-accurate Earth, put a real map in PLANET.texture instead.
+   --------------------------------------------------------------------- */
+const NORTH_AMERICA = [-168,65.6, -166,68.8, -162,70.2, -156.5,71.3, -148,70.3, -141,69.7, -135,69, -128,70, -123,69.5, -115,68, -108,68, -98,68, -95,71, -90,69, -86,67, -88,64, -94,60, -93,58.5, -88,56.5, -82.3,55, -82,52.8, -79.5,51.5, -79,54, -77,58, -78,62, -72,61.5, -68,58.5, -65,60.3, -62,57.5, -59.5,55, -57,53, -55.7,52, -60,50.2, -66,50, -68,49, -65,48.5, -64.5,46.5, -61,45.7, -63,44.6, -66,43.7, -67,44.8, -70,43.7, -70,41.7, -72,41, -74,40.5, -74,39.2, -75.5,37.5, -76,36.5, -75.5,35.2, -77.5,34, -79,33, -81,31.5, -81.3,30, -80.3,27, -80,25.5, -81,25.2, -82.2,27, -83,29, -84.5,30, -86.5,30.3, -88.5,30.3, -89.3,29, -91,29.2, -93.8,29.7, -95.5,28.7, -97.3,27, -97.8,24, -97.5,22, -96,19, -94.5,18.2, -92,18.6, -91,19.3, -90.5,21, -87,21.4, -87.5,19.5, -88,17.5, -88.5,15.8, -85,15.9, -83.3,15, -83.3,12, -83.8,10.5, -82.5,9, -80,9.4, -78,9, -77.3,8.2, -78.5,7.3, -80.5,7.3, -82.5,8.2, -85.5,10, -86,11.5, -87.5,13, -91,14, -94,16, -96,15.7, -100,16.8, -103,18.3, -105.5,20, -105.5,22, -106.5,23.5, -109,25.8, -110.8,28.5, -112.8,31, -114.8,31.8, -113.5,29.5, -111.5,26.5, -110,24, -109.8,22.9, -112,24.5, -114.2,27.5, -115.7,29.5, -116.8,32, -118.5,34, -120.5,34.5, -121.9,36.6, -122.5,37.8, -123.8,39.5, -124.3,40.4, -124.2,43, -124,46.2, -124.7,48.4, -125.5,49.5, -127.5,51, -130,54, -132.5,56.5, -135,58.5, -139.5,59.9, -144,60, -148,60.5, -151.5,59.2, -152.5,58, -155,57.5, -158,56.5, -162,55, -164.5,54.5, -158,57.3, -157.5,58.7, -162,58.7, -165,60.5, -166,61.7, -164.5,63, -161,63.7, -163.5,64.5, -166,64.6];
+const GREENLAND = [-73,78, -66,81, -50,82.2, -30,83.5, -20,81.5, -18,77, -20,74.5, -22,70.5, -26,68.5, -34,66.5, -40,65, -43.5,60, -48,61, -51,64, -53,67, -54,69.5, -56,72, -58,75.5, -66,76];
+const SOUTH_AMERICA = [-77.5,8.5, -75.5,10.5, -74,11, -72,12, -71.3,12.4, -70.5,11.5, -68,10.6, -64,10.6, -62,10.7, -60,8.6, -57,6, -55,5.8, -52,5, -50,1.8, -50,0, -48,-1, -44,-2.5, -41,-2.9, -38,-4, -35.3,-5.5, -34.9,-7.5, -36,-10.5, -38.5,-13, -39,-17.5, -40.5,-20.5, -42,-23, -44,-23.2, -46.5,-24, -48.5,-26, -48.7,-28.5, -51,-31, -52.8,-34, -55,-35, -57,-34.5, -58.5,-34.5, -57.5,-36.2, -57,-38, -62,-39, -62.3,-40.7, -65,-41, -64.2,-42.8, -65.5,-45, -67.5,-46.5, -66,-48, -68.5,-50.2, -69,-52, -68.3,-53.5, -66,-54.8, -67.3,-55.9, -71,-54.5, -74,-52.5, -75.5,-50, -74.5,-47, -73.7,-43.5, -73.5,-41, -73.5,-37, -72,-33, -71.5,-30, -70.5,-26, -70.2,-21, -70.4,-18.3, -72,-17, -76,-14, -77,-12, -79.5,-7, -81,-5.5, -80,-3, -80.9,-1, -80,1, -78.8,1.8, -77.5,4, -77.4,6.5];
+const AFRICA = [32.5,29.9, 33.8,27.5, 35.5,24, 37,21, 38.5,18, 39.5,15.5, 41.5,13.7, 43.2,12, 44,10.6, 48,11.2, 51.3,11.8, 51,10.4, 50.5,8, 48,4.5, 45,2, 42,-0.8, 40,-3, 39,-5.5, 39.3,-7.5, 40.5,-10.5, 40.6,-15, 38.5,-17, 35.2,-20, 35.5,-24, 33,-25.8, 32.8,-28.5, 31,-30, 28,-33, 25.5,-34, 22,-34.2, 20,-34.8, 18.4,-34.2, 18,-31, 16.5,-28.5, 15,-26.5, 14.5,-22.5, 12,-18, 13.5,-12.5, 13,-9, 12.2,-6, 11.8,-4.5, 9.3,-1, 9.5,1.5, 9.7,3.8, 8.5,4.5, 6,4.3, 4.5,6.2, 2,6.2, -1,5, -4,5.2, -7.5,4.4, -9.5,5.3, -12.5,7.5, -13.3,9, -15,10.8, -16.7,12.5, -17.5,14.7, -16.5,16.5, -16.2,19.5, -17,21, -16,23.5, -14.5,26, -13,28, -10,29.5, -9.7,31.2, -8.5,33.3, -6.8,34, -5.9,35.8, -2.5,35.1, 0,35.8, 3,36.8, 8,37, 10,37.3, 11,37.1, 10.3,35.7, 11,34, 10,33.5, 12,32.8, 15.3,32.3, 19,30.3, 20,32, 23,32.7, 25,31.7, 29,30.8, 31,31.5, 32.3,31.3];
+const EURASIA = [180,68.9, 170,70, 160,69.5, 150,71.5, 140,72.8, 130,71, 127,73.5, 120,73, 113,73.7, 110,76, 104,77.7, 98,76.2, 90,75.5, 86,74, 80,73.5, 74,72.8, 70,73, 68,69, 66,69, 60,68.7, 54,68.3, 44,68.7, 41,67.5, 36,69, 31,70, 25.8,71, 20,70, 15,68.5, 12,65.5, 10,63.5, 5,62, 5,59, 6,58, 8,58.1, 10.5,59.5, 11.5,58.7, 12.7,56.5, 14.3,55.4, 16.5,56.3, 16.7,57.5, 18.5,59.5, 17.5,60.7, 17.3,62.5, 20,63.8, 22.5,65.7, 24.5,65.8, 22,63, 21.3,61.5, 22.5,60, 25,60.2, 30,60.1, 28,59.5, 24,59.5, 23.5,58.3, 24.3,57.3, 21.6,57.5, 21,56.2, 20,54.9, 19,54.4, 18.5,54.7, 16.5,54.3, 14.3,53.9, 12,54.2, 10.8,54, 9.9,54.9, 10.5,56.2, 10.6,57.7, 8.3,57.1, 8.2,55, 8.7,54, 8.3,53.5, 7,53.4, 5,53, 4,52, 3.3,51.4, 1.6,50.9, 0,49.7, -1.5,49.6, -1.7,48.7, -4.7,48.4, -3,47.6, -1.2,46, -1.2,44.5, -1.8,43.4, -4,43.5, -8,43.7, -9.3,43, -9,41.5, -8.8,38.7, -8.9,37.2, -7.4,37.2, -6,36.5, -5.4,36, -2,36.7, -0.5,38.3, 0.2,39.5, 0.8,41, 3.2,41.9, 3,43.2, 4.5,43.5, 6.5,43.1, 8,43.8, 9,44.4, 10.2,43.9, 12,42, 14,40.7, 15.8,40, 16,38.1, 17,39, 16.6,40.3, 18.5,40.1, 17.2,40.7, 16,41.4, 16.2,41.9, 14,42.5, 13.5,43.6, 12.4,44.4, 12.4,45.3, 13.7,45.6, 14.5,44.7, 15.5,43.6, 17,43, 19,41.8, 19.5,40.5, 21,38.5, 21.7,36.8, 23,36.5, 24,38, 23.4,39.3, 22.7,40.6, 24,40.9, 26,40.8, 26.4,40.1, 26.7,39, 27.3,38.3, 27.5,37, 28.5,36.7, 30.5,36.2, 32,36.2, 34,36.6, 36,36.7, 36,35.5, 35.3,33, 34.5,31.5, 34.2,31.3, 32.4,31.2, 32.5,30, 34.2,27.7, 35,29.5, 35.5,28, 37,25.5, 39,22, 40.5,19.5, 42.5,16, 43.2,13, 45,12.8, 48,14, 52,16, 55,17.5, 57,19.2, 59.8,22.5, 58.5,23.7, 56.5,24.5, 56.3,26.3, 54,24.2, 51.6,24.3, 51.5,26, 50.1,26.5, 49.5,27.8, 48.6,29.4, 48,30, 49.5,30.2, 50.5,29.3, 51.5,27.8, 53,26.7, 55,26.6, 56.4,27.1, 57,25.8, 58.6,25.6, 61.5,25.1, 64.5,25.3, 66.5,25.4, 68.2,23.7, 70,21, 72.8,19.5, 73.3,17.5, 74.5,14.5, 75.5,12, 76.3,9.5, 77.5,8.1, 78.5,9, 80,10, 80,13, 80.3,15.5, 82,17, 84.5,19, 86.5,20, 87,21.5, 89,22, 90.5,22.2, 91.5,22.5, 93,20, 94.3,18.2, 94.5,16.5, 96,16, 97.5,16.5, 98,13, 98.5,10, 98.3,8, 100.3,6.5, 101,3, 103.4,1.4, 104.2,1.7, 103.5,4, 102,6.2, 100.3,7, 99.5,9.5, 99.3,10.8, 100,13, 100.8,13.6, 102.5,12.2, 103.5,10.6, 105,8.6, 106.5,9.8, 107.2,10.5, 109,12, 109.4,13.7, 108.7,15.5, 107,17, 106,19, 106.7,20.5, 107.5,21.5, 108.5,21.7, 110,21, 110.5,20.3, 111.5,21.5, 113.5,22.2, 116,22.8, 118.2,24.5, 119.7,25.7, 120.5,27, 121.8,29, 121.5,30.8, 121.9,31.4, 120.5,33.5, 119.5,34.8, 120.5,36.2, 122.5,37, 122.6,37.4, 120.7,37.8, 119,37.2, 117.7,38.5, 118,39.2, 119.5,39.7, 121.5,40.8, 122.2,40.4, 121.3,38.9, 123,39.6, 124.5,39.8, 125.5,38.7, 126.6,37.6, 126.3,35.5, 126.5,34.5, 127.7,34.7, 129.2,35.3, 129.5,37, 128.3,38.3, 127.5,39.5, 129.7,41, 130.6,42.3, 131.5,43, 133.5,42.8, 136,44.5, 138.5,47, 140.5,49, 140.6,51.5, 141.3,53, 139,54.2, 136,54.6, 137.5,56, 140,57.6, 142,58.5, 145,59.3, 150,59.6, 155,59.3, 160,61.5, 163.5,62.5, 160,60.5, 156.5,58, 155.7,56, 155.8,54.5, 156,52.5, 156.7,51, 158.5,52.8, 160,54, 162.2,56, 163.5,57.6, 163.3,59.2, 166,60.1, 170,60, 173,61.8, 176,62.4, 179,62.3, 177,64.5, 180,65.1];
+const AUSTRALIA = [113.5,-22, 114.2,-26, 115,-30, 115,-34.3, 118,-35, 123,-34, 125,-32.7, 129,-31.6, 134,-32.5, 136,-35.2, 138,-35.6, 139.5,-36, 140.5,-38, 143.5,-38.8, 146.4,-39.1, 147.5,-38, 150,-37.5, 150.8,-34.5, 153,-31, 153.5,-28.2, 153,-25.5, 150.5,-22.5, 148.7,-20, 146.2,-18.8, 145.4,-15, 143.5,-14, 142.5,-10.7, 141.6,-13, 141.5,-17, 140,-17.7, 137.5,-16, 135.5,-15, 136.8,-12.2, 135,-12.2, 132,-11.3, 130.5,-12.5, 129.5,-14.8, 127.5,-14, 125.5,-15.5, 123,-17, 122,-18, 121,-19.5, 118.5,-20.4, 116,-20.7, 114,-22];
+const ANTARCTICA = [-180,-90, -180,-78.3, -165,-78, -155,-76.5, -145,-75.5, -130,-74.5, -115,-74, -102,-74.5, -90,-73, -80,-73, -73,-72, -66,-68.5, -62,-65, -57,-63.3, -60.5,-64.2, -64,-66.5, -67,-69.5, -62,-73, -60,-75, -50,-78, -35,-77.5, -30,-73, -20,-71, -10,-70.5, 0,-70, 10,-70, 20,-70, 30,-69.5, 40,-68, 50,-66.5, 60,-67.5, 70,-68, 75,-69.5, 80,-67, 90,-66.5, 100,-66.5, 110,-66, 120,-66.5, 130,-66, 140,-66.5, 150,-69, 160,-70.5, 165,-73, 165,-77.5, 180,-78.3, 180,-90];
+
+const GEO = {
+  land: [
+    NORTH_AMERICA, GREENLAND, SOUTH_AMERICA, AFRICA, EURASIA, AUSTRALIA, ANTARCTICA,
+    // Islands
+    [-78,64.5, -72,63.5, -65,62.7, -62.5,66, -67,69, -72,71, -80,73.7, -88,73.3, -90,71.5, -85,70, -79,68.5, -73,68, -76,66],   // Baffin
+    [-118,70, -108,69.5, -101,69.5, -104,72.5, -112,73, -118,71.5],                                                           // Victoria
+    [-90,77, -78,76.2, -75,78.5, -62,81.5, -68,83, -85,82, -92,80],                                                          // Ellesmere
+    [-59,47.6, -55.5,46.7, -52.7,47.5, -53.5,49.5, -55.5,51.5, -57.5,50.5, -59,48.5],                                        // Newfoundland
+    [-128.3,50.7, -125,48.7, -123.3,48.4, -125,50.3],                                                                        // Vancouver Island
+    [-84.9,21.9, -82.5,23.1, -80,23.1, -77.5,21.9, -74.2,20.2, -77.7,19.9, -78.5,21.5, -81.5,22.2, -84,22],                  // Cuba
+    [-74.4,19.8, -72.5,19.9, -68.4,18.6, -71.5,17.7, -74.4,18.4],                                                            // Hispaniola
+    [-24,65.5, -22,66.4, -16,66.5, -13.5,65, -18,63.5, -22.5,63.8],                                                          // Iceland
+    [-5.5,50, -1,50.8, 1.3,51.2, 1.7,52.7, -0.3,54, -1.5,55.5, -2,56.2, -2,57.5, -3.5,58.6, -5,58.6, -6,57, -5,56, -4.8,54.7, -3.2,54.8, -3,53.5, -4.5,53.2, -4.7,52.5, -5.2,51.8, -3,51.4, -4.5,51, -5.7,50],  // Great Britain
+    [-10,51.5, -6,52, -6,54.2, -6.2,55.2, -8,55.2, -10,54, -10,52.5],                                                        // Ireland
+    [12.5,38, 15.6,38.3, 15.2,36.7, 12.7,37.5],                                                                              // Sicily
+    [8.2,41, 9.7,41.1, 9.5,39, 8.5,39],                                                                                      // Sardinia
+    [52,71, 57,73.5, 68,76.8, 62,74.5, 55,71.2],                                                                             // Novaya Zemlya
+    [11,78.5, 17,80.5, 25,80.2, 18,77],                                                                                      // Svalbard
+    [142,46, 143.4,49, 143,54, 142,53, 141.8,49],                                                                            // Sakhalin
+    [130.9,34, 132.5,34.3, 135,33.5, 136.8,34.3, 138.8,34.6, 140.8,35.5, 141,38.5, 141.8,40.5, 140.2,41, 139.8,39.5, 139,38, 137.2,37, 136.8,36.5, 135.5,35.7, 133,35.5, 131.5,34.5],   // Honshu
+    [139.8,42.3, 140.7,43.3, 141.5,45.4, 145.3,44.2, 143.4,42, 141,41.8],                                                    // Hokkaido
+    [129.7,33, 131.5,33.9, 131.5,32, 130.5,31, 130,32.5],                                                                    // Kyushu
+    [120.1,23, 121.5,25.2, 122,24.5, 120.8,22],                                                                              // Taiwan
+    [108.7,19.2, 110.5,20.1, 111,19.5, 109.5,18.2],                                                                          // Hainan
+    [79.8,9.5, 81.8,7.5, 81.2,6, 80,6.2, 79.8,8],                                                                            // Sri Lanka
+    [120.5,18.5, 122.2,18.5, 122,16.2, 124,13.8, 123.5,12.8, 121,13.6, 120.1,15.5],                                          // Luzon
+    [122.2,7.2, 123.5,8.5, 125.5,9.6, 126.4,8, 126,6.2, 124.2,6.3],                                                          // Mindanao
+    [95.3,5.6, 98.5,4, 100.5,2.2, 103.6,0.2, 104.8,-2, 106,-3.5, 105.8,-5.8, 103.5,-4.8, 101,-2.8, 98.7,0.3, 96,3],          // Sumatra
+    [105.3,-6.8, 108,-6.3, 111,-6.6, 114.4,-7.7, 114.5,-8.7, 110.5,-8.2, 106.5,-7.5],                                        // Java
+    [109,1.5, 111,2.5, 113,3.3, 115,5, 117,7, 119,5.2, 118,2, 117.5,1, 117.8,-1, 116.2,-4, 114.5,-4, 111.5,-3.4, 110.2,-2.9, 109.7,-0.5],   // Borneo
+    [119.5,-3.5, 119.5,-0.5, 120.5,1, 124.8,1.6, 123.5,0.5, 121.5,0.4, 123,-1, 121.3,-2.2, 122.5,-4.8, 121,-4, 120.5,-5.5],  // Sulawesi
+    [131,-0.9, 134,-0.8, 138,-1.7, 141,-2.6, 145,-4.4, 147.5,-6, 150.5,-10.5, 147,-10, 144,-7.8, 141,-9.2, 138.5,-8.2, 137.8,-5.5, 135,-4.5, 133,-3.8, 132,-2.7],   // New Guinea
+    [49.3,-12, 50.5,-15.5, 49.5,-18, 47.2,-24.5, 45,-25.5, 43.7,-23, 44.3,-20, 44,-17, 46.3,-15.7, 48.5,-13.5],            // Madagascar
+    [144.7,-40.8, 148.3,-40.9, 148,-43.2, 146.2,-43.6, 145.3,-42.2],                                                         // Tasmania
+    [172.7,-34.5, 174.5,-36.5, 178.5,-37.7, 177,-39.3, 175.2,-41.6, 174.8,-39.8, 174.5,-38],                                 // New Zealand (north)
+    [172.7,-40.5, 174.3,-41.7, 172.5,-43.5, 170.5,-46, 169,-46.6, 166.5,-46, 168,-44, 170.5,-42.8],                          // New Zealand (south)
+    [-180,69, -175,67.7, -170.5,66.5, -169.7,66.1, -172,64.5, -176,65.5, -180,65.1]                                          // far east tip of Russia
+  ],
+
+  // Lakes and inland seas (cut out of the land)
+  water: [
+    [27.8,42.7, 28.7,44.5, 29.7,45.3, 31.5,46.6, 33,46, 32.5,45.4, 33.5,44.4, 35.5,45.2, 36.5,45.3, 38,46.5, 37.5,44.7, 39.5,43.4, 41.5,41.6, 41,41, 38,41, 35.5,42, 33,41.8, 31,41.1, 29,41.2, 28,41.9],  // Black Sea
+    [47.3,45.2, 49,46.6, 51.5,46.8, 53,45.5, 51,44.5, 50.3,44, 51.5,43, 53,42, 53.2,40, 54,38.5, 53.8,37, 51,36.7, 49,37.5, 49,39, 49.9,40.5, 48.5,41.7, 47.5,43],   // Caspian Sea
+    [-92,46.8, -89,48.3, -85,47.7, -84.8,46.6, -88,46.8],                // Lake Superior
+    [-87.8,41.7, -87.5,43.8, -86,45.8, -85,45.2, -86.3,42.5],            // Lake Michigan
+    [-84.5,43.8, -82.5,43, -80.3,44.7, -81.5,45.8, -84,46.1],            // Lake Huron
+    [-83.4,41.7, -79,42.8, -76.2,43.5, -79.5,43.3, -82,42.2],            // Lakes Erie and Ontario
+    [31.8,-2.5, 32,-0.3, 33.7,0.2, 34.3,-1.5, 33,-2.7]                   // Lake Victoria
+  ],
+
+  // Climate zones painted on top of the land (type = a color name from PLANET)
+  biomes: [
+    { type: "desert", p: [-17,16.5, -17,22, -12,27, -5,30, 9,30.5, 20,30, 32,28.5, 35,23, 33,19, 24,15.5, 10,15, 0,15.5, -10,15.8] },   // Sahara
+    { type: "desert", p: [36,28.5, 40,31.5, 46.5,29.5, 50,25, 55,21, 52,17.5, 46,16, 43,17.5, 39,22] },                                 // Arabian desert
+    { type: "desert", p: [54,43, 62,42, 66,38.5, 60,37.3, 54,38.5] },                                                                    // Karakum
+    { type: "desert", p: [78,38.5, 85,36.8, 90,38.5, 88,41, 80,41] },                                                                    // Taklamakan
+    { type: "desert", p: [92,43, 100,41, 108,40.5, 112,42.5, 110,45, 100,45.5, 94,45] },                                                 // Gobi
+    { type: "desert", p: [68,27, 73,30, 74,26.5, 70,24.5] },                                                                             // Thar
+    { type: "desert", p: [120,-24, 132,-21, 140,-23, 142,-28, 138,-31, 128,-31, 120,-30] },                                              // Australian outback
+    { type: "desert", p: [14,-20, 20,-19, 26,-22, 23,-28, 17,-29, 15,-27] },                                                             // Kalahari / Namib
+    { type: "desert", p: [-117,36, -110,36.5, -104,32, -105,28, -112,29, -114.5,32.5] },                                                 // south-west USA / Mexico
+    { type: "desert", p: [-71,-18, -69,-19, -68.5,-26, -70.5,-27] },                                                                     // Atacama
+    { type: "desert", p: [-72,-39, -66,-40, -64,-43, -66,-47, -70,-47] },                                                                // Patagonia
+    { type: "rainforest", p: [-77,-3, -70,2, -62,4, -52,0, -49,-5, -55,-10, -63,-12, -70,-12, -75,-8] },                                 // Amazon
+    { type: "rainforest", p: [10,3, 18,4, 28,3, 30,-2, 26,-6, 18,-7, 12,-5] },                                                           // Congo
+    { type: "rainforest", p: [92,24, 108,24, 110,16, 104,10, 120,8, 120,-8, 95,-6, 98,6, 94,16] },                                       // South-East Asia + islands
+    { type: "rainforest", p: [131,0, 150,-1, 150,-10, 131,-9] },                                                                         // New Guinea
+    { type: "forest", p: [25,59, 40,57, 70,55, 100,52, 130,50, 140,52, 145,58, 160,62, 140,66, 100,67, 60,66, 30,66] },                  // Siberian forest
+    { type: "forest", p: [-135,58, -120,52, -100,52, -80,50, -66,50, -62,55, -80,58, -95,60, -110,64, -128,66, -141,65] },               // Canadian forest
+    { type: "mountain", p: [74,36, 80,36, 92,35, 100,33, 104,31, 98,27, 90,27.5, 82,28.5, 76,32] },                                      // Himalaya / Tibet
+    { type: "mountain", p: [68,35, 75,38, 82,42.5, 78,43.5, 70,40, 66,37] },                                                             // Hindu Kush / Tian Shan
+    { type: "mountain", p: [-135,62, -128,60, -118,52, -112,44, -106,36, -104,34, -107,32, -109,36, -114,45, -122,54, -130,61] },        // Rocky Mountains
+    { type: "mountain", p: [-73,8, -74,2, -76,-4, -73.5,-12, -67.5,-18, -65.5,-24, -67,-32, -69,-40, -70.5,-50, -72.5,-50, -71,-40, -70.8,-30, -70.3,-22, -72,-16, -77,-10, -79,-4, -78,2, -76,7] },  // Andes
+    { type: "mountain", p: [-84,34, -80,38, -75,42, -70,45, -72,45, -77,40.5, -82,36] },                                                 // Appalachians
+    { type: "mountain", p: [6,45.5, 10,47.2, 15,47.5, 14,46.2, 9,45.8, 7,44.5] },                                                        // Alps
+    { type: "mountain", p: [59,50, 61,56, 62,64, 66,68, 64,68, 59,60, 58,52] },                                                          // Urals
+    { type: "mountain", p: [-10,31, -4,34, 3,35.5, 8,36, 6,34.5, 0,33, -6,31.5] },                                                       // Atlas
+    { type: "mountain", p: [35,8, 40,14, 42,10, 39,5] },                                                                                 // Ethiopian highlands
+    { type: "mountain", p: [146,-16, 153,-27, 150,-37, 148,-37, 150,-28, 145,-18] },                                                     // Great Dividing Range
+    { type: "mountain", p: [-106,29.5, -102,22, -98,19, -100,17.5, -104,21, -108,26] }                                                   // Sierra Madre
+  ]
+};
+
+
+/* ---------------------------------------------------------------------
+   TEXTURE: paints GEO into a flat world-map picture (2:1), once.
+   The planet then wraps this picture around the ball.
+   --------------------------------------------------------------------- */
+const TEX_W = 2048, TEX_H = 1024;
+let texData = null;                       // pixels of the world map
+let texStarted = false;
+let frameImg = null;                      // pixels of the planet drawn each frame
+
+// Draws one GEO shape as a path (k = optional shrink around its middle)
+function polyPath(c, flat, k) {
+  let mx = 0, my = 0;
+  if (k) {
+    const n = flat.length / 2;
+    for (let i = 0; i < flat.length; i += 2) { mx += flat[i]; my += flat[i + 1]; }
+    mx /= n; my /= n;
+  }
+  c.beginPath();
+  for (let i = 0; i < flat.length; i += 2) {
+    let lon = flat[i], lat = flat[i + 1];
+    if (k) { lon = mx + (lon - mx) * k; lat = my + (lat - my) * k; }
+    const x = (lon + 180) / 360 * TEX_W, y = (90 - lat) / 180 * TEX_H;
+    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+  }
+  c.closePath();
+}
+
+function buildEarthTexture() {
+  const rgb = a => "rgb(" + a.join(",") + ")";
+  const mk = () => { const cv = document.createElement("canvas"); cv.width = TEX_W; cv.height = TEX_H; return cv; };
+
+  // 1) ocean, with lighter shallow water around the coasts
+  const cv = mk(), c = cv.getContext("2d");
+  c.fillStyle = rgb(PLANET.ocean); c.fillRect(0, 0, TEX_W, TEX_H);
+  c.lineJoin = "round"; c.strokeStyle = rgb(PLANET.shallow);
+  c.globalAlpha = 0.35; c.lineWidth = 22; GEO.land.forEach(p => { polyPath(c, p); c.stroke(); });
+  c.globalAlpha = 0.5;  c.lineWidth = 9;  GEO.land.forEach(p => { polyPath(c, p); c.stroke(); });
+  c.globalAlpha = 1;
+
+  // 2) land on its own layer, so zones only paint onto land
+  const lc = mk(), l = lc.getContext("2d");
+  l.fillStyle = rgb(PLANET.land);
+  GEO.land.forEach(p => { polyPath(l, p); l.fill(); });
+  l.globalCompositeOperation = "source-atop";
+  GEO.biomes.forEach(b => { l.fillStyle = rgb(PLANET[b.type]); polyPath(l, b.p); l.fill(); });
+
+  // cold north: tundra, then ice (Greenland, Antarctica, far north)
+  l.globalAlpha = 0.75; l.fillStyle = rgb(PLANET.tundra);
+  l.fillRect(0, 0, TEX_W, (90 - 66.5) / 180 * TEX_H);
+  l.globalAlpha = 1; l.fillStyle = rgb(PLANET.ice);
+  l.fillRect(0, 0, TEX_W, (90 - 79) / 180 * TEX_H);
+  polyPath(l, GREENLAND, 0.8); l.fill();
+  polyPath(l, ANTARCTICA); l.fill();
+
+  // soft blotches so the ground is not one flat color (same result every time)
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd() * TEX_W, y = rnd() * TEX_H, rad = 6 + rnd() * 26;
+    l.fillStyle = rnd() < 0.5 ? "rgba(0,0,0,0.045)" : "rgba(255,255,255,0.04)";
+    l.beginPath(); l.ellipse(x, y, rad, rad * 0.6, rnd() * 3, 0, 6.2832); l.fill();
+  }
+
+  // lakes and inland seas are cut out of the land
+  l.globalCompositeOperation = "destination-out";
+  GEO.water.forEach(p => { polyPath(l, p); l.fill(); });
+
+  // 3) land on top of ocean, then sea ice around the north pole
+  c.drawImage(lc, 0, 0);
+  const g = c.createLinearGradient(0, (90 - 76) / 180 * TEX_H, 0, (90 - 84) / 180 * TEX_H);
+  g.addColorStop(0, "rgba(242,247,251,0)"); g.addColorStop(1, "rgba(242,247,251,0.9)");
+  c.fillStyle = g; c.fillRect(0, 0, TEX_W, (90 - 76) / 180 * TEX_H);
+
+  return c.getImageData(0, 0, TEX_W, TEX_H);
+}
+
+// OPTIONAL: use your own Earth picture instead (PLANET.texture)
+function loadUserTexture() {
+  if (!PLANET.texture) return;
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const cv = document.createElement("canvas"); cv.width = TEX_W; cv.height = TEX_H;
+      const c = cv.getContext("2d");
+      c.drawImage(im, 0, 0, TEX_W, TEX_H);
+      texData = c.getImageData(0, 0, TEX_W, TEX_H);        // some browsers block this for double-clicked files
+    } catch (e) {
+      statusEl.textContent = "Earth texture was blocked by the browser; using the built-in map.";
+    }
+  };
+  im.onerror = () => { statusEl.textContent = "Earth texture file not found: " + PLANET.texture; };
+  im.src = PLANET.texture;
+}
+
+
+/* ---------------------------------------------------------------------
+   DRAWING THE PLANET (wraps the map picture around a ball, every frame)
+   --------------------------------------------------------------------- */
+const TS = 4096, rowTab = new Int16Array(TS);        // quick table: height on ball -> row of the map
+for (let k = 0; k < TS; k++) {
+  const lat = Math.asin(k / (TS - 1) * 2 - 1);
+  rowTab[k] = Math.max(0, Math.min(TEX_H - 1, Math.floor((0.5 - lat / Math.PI) * TEX_H)));
+}
+
+function sizeEarth() {
+  size = Math.round(stage.clientHeight * PLANET.sizePercent / 100);
+  const N = Math.min(PLANET.resolution, Math.round(size * (window.devicePixelRatio || 1)));
+  planetEl.width = N; planetEl.height = N; frameImg = null;
+  planetEl.style.width = size + "px"; planetEl.style.height = size + "px";
+  planetEl.style.left = Math.round((stage.clientWidth - size) / 2) + "px";
+  planetEl.style.top  = Math.round((stage.clientHeight - size) / 2) + "px";
+  // glow around the planet (the atmosphere)
+  planetEl.style.boxShadow = "0 0 " + Math.round(size * 0.06) + "px " + Math.round(size * 0.01) + "px rgba(" + PLANET.atmosphere.join(",") + ",0.55)";
+}
+window.addEventListener("resize", () => { if (currentScreen() === "earth") sizeEarth(); });
+
+function startEarth() {
+  sizeEarth();
+  if (!texStarted) { texStarted = true; texData = buildEarthTexture(); loadUserTexture(); }
+  if (!earthRunning) { earthRunning = true; requestAnimationFrame(frame); }
+}
+
+function drawPlanet() {
+  const N = planetEl.width, c = N / 2, rad = N / 2 - 1;
+  if (!frameImg) frameImg = ctx.createImageData(N, N);
+  const out = frameImg.data, tex = texData.data;
+  const A = PLANET.atmosphere;
+  const sun = PLANET.sunlight;
+
+  // sun direction + the "shine" direction for glints on the ocean
+  let Lx = 0, Ly = 0, Lz = 1;
+  if (sun) {
+    const s = PLANET.sunDirection, m = Math.hypot(s[0], s[1], s[2]) || 1;
+    Lx = s[0] / m; Ly = s[1] / m; Lz = s[2] / m;
+  }
+  let Hx = Lx, Hy = Ly, Hz = Lz + 1;
+  const hm = Math.hypot(Hx, Hy, Hz) || 1; Hx /= hm; Hy /= hm; Hz /= hm;
+  const amb = sun ? 0.22 : 1;
+
+  const m00 = R[0][0], m01 = R[0][1], m02 = R[0][2];
+  const m10 = R[1][0], m11 = R[1][1], m12 = R[1][2];
+  const m20 = R[2][0], m21 = R[2][1], m22 = R[2][2];
+  const INV_2PI = 1 / (2 * Math.PI);
+
+  for (let py = 0; py < N; py++) {
+    const y = (c - py - 0.5) / rad;
+    for (let px = 0; px < N; px++) {
+      const x = (px + 0.5 - c) / rad;
+      const d2 = x * x + y * y;
+      const o = (py * N + px) * 4;
+      if (d2 > 1.02) { out[o + 3] = 0; continue; }          // outside the ball
+      const z = d2 >= 1 ? 0 : Math.sqrt(1 - d2);
+
+      // which spot of the world map faces this pixel? (undo the planet's rotation)
+      const wx = m00 * x + m10 * y + m20 * z;
+      const wy = m01 * x + m11 * y + m21 * z;
+      const wz = m02 * x + m12 * y + m22 * z;
+      let col = ((Math.atan2(wx, wz) * INV_2PI + 0.5) * TEX_W) | 0;
+      if (col >= TEX_W) col = TEX_W - 1;
+      let k = ((wy + 1) * 0.5 * (TS - 1)) | 0;
+      if (k < 0) k = 0; else if (k >= TS) k = TS - 1;
+      const t = (rowTab[k] * TEX_W + col) * 4;
+      let r = tex[t], g = tex[t + 1], b = tex[t + 2];
+
+      // sunlight
+      let sh = 1;
+      if (sun) {
+        sh = (x * Lx + y * Ly + z * Lz + 0.12) / 1.12;
+        sh = sh < 0 ? 0 : sh > 1 ? 1 : sh;
+        sh = amb + (1 - amb) * sh;
+        // shine on the ocean
+        if (b > g + 12 && b > r + 25) {
+          const nh = x * Hx + y * Hy + z * Hz;
+          if (nh > 0.9) { const sp = Math.pow(nh, 80) * 150; r += sp; g += sp; b += sp; }
+        }
+      }
+
+      // blue haze at the edge of the planet
+      const rim = 1 - z, rim3 = rim * rim * rim * 0.55;
+      const lit = 0.35 + 0.65 * sh;
+      out[o]     = r * sh * (1 - rim3) + A[0] * rim3 * lit;
+      out[o + 1] = g * sh * (1 - rim3) + A[1] * rim3 * lit;
+      out[o + 2] = b * sh * (1 - rim3) + A[2] * rim3 * lit;
+      out[o + 3] = d2 <= 1 ? 255 : (1.02 - d2) / 0.02 * 255;   // smooth edge
+    }
+  }
+  ctx.putImageData(frameImg, 0, 0);
+
+  // Move each city hitbox to where it is on the planet now
+  const half = size / 2;
+  CITIES.forEach((cty, i) => {
+    const v = apply(R, sph(cty.lat, cty.lon));
+    const el = cityEls[i];
+    if (v[2] < 0.15) { el.style.display = "none"; return; }   // on the back side
+    el.style.display = "flex";
+    const px = planetEl.offsetLeft + half + v[0] * half;
+    const py = planetEl.offsetTop  + half - v[1] * half;
+    el.style.left = (px / stage.clientWidth * 100) + "%";
+    el.style.top  = (py / stage.clientHeight * 100) + "%";
+  });
+}
+
+function frame() {
+  if (currentScreen() !== "earth") { earthRunning = false; return; }
+  if (!earthDrag && (Math.abs(vx) > 0.0001 || Math.abs(vy) > 0.0001)) {
+    spin(vx, vy); vx *= 0.95; vy *= 0.95;                           // slows down gradually
+  }
+  drawPlanet();
+  requestAnimationFrame(frame);
+}
+
+earthWorld.addEventListener("pointerdown", e => {
+  earthDrag = true; earthDragged = false; edist = 0;
+  ex = e.clientX; ey = e.clientY; vx = 0; vy = 0;
+  earthWorld.style.cursor = "grabbing";
+});
+window.addEventListener("pointermove", e => {
+  if (!earthDrag) return;
+  const dx = e.clientX - ex, dy = e.clientY - ey;
+  ex = e.clientX; ey = e.clientY;
+  edist += Math.abs(dx) + Math.abs(dy);
+  if (edist > 6) earthDragged = true;                               // a spin doesn't count as a city click
+  vx = dx * SPIN_SPEED; vy = dy * SPIN_SPEED;
+  spin(vx, vy);
+});
+window.addEventListener("pointerup", () => { earthDrag = false; earthWorld.style.cursor = "grab"; });
+
+
+/* =====================================================================
+   BUTTON ACTIONS
+   Where each button's real job goes. Replace the TODO lines one by one.
+   ===================================================================== */
+function handleAction(action) {
+  switch (action) {
+
+    // ----- MAIN MENU -----
+    case "classic":
+      // TODO: open Classic Game (duel mode)
+      statusEl.textContent = "Clicked: Classic Game (not built yet)"; break;
+    case "story":
+      current = 0; buildCards();                                    // start on Chapter 1
+      showScreen("story"); statusEl.textContent = "Story Mode"; break;
+    case "deck":
+      // TODO: open Deck screen
+      statusEl.textContent = "Clicked: Deck (not built yet)"; break;
+    case "shop":
+      // TODO: open Shop screen
+      statusEl.textContent = "Clicked: Shop (not built yet)"; break;
+    case "settings":
+      // TODO: open Settings screen
+      statusEl.textContent = "Clicked: Settings (not built yet)"; break;
+    case "credits":
+      // TODO: open Credits screen
+      statusEl.textContent = "Clicked: Credits (not built yet)"; break;
+    case "exit":
+      statusEl.textContent = "Clicked: Exit"; window.close(); break;
+
+    // ----- STORY MODE -----
+    case "back":      showScreen("menu");  statusEl.textContent = "Main Menu"; break;
+    case "book":
+      scroll = 0; layoutUniverses();
+      showScreen("book");  statusEl.textContent = "Book"; break;
+
+    // ----- BOOK -----
+    case "bookBack":  showScreen("story"); statusEl.textContent = "Story Mode"; break;
+
+    // ----- EARTH -----
+    case "earthBack": showScreen("book");  statusEl.textContent = "Book"; break;
+  }
+}
+
+
+/* =====================================================================
+   WIRING THE BUTTON HITBOXES (you shouldn't need to edit this part)
+   Chapter cards, spheres and cities are wired where they are built.
+   ===================================================================== */
+document.querySelectorAll(".hitbox[data-action]").forEach(box => {
+  const action = box.dataset.action;
+  const img = box.querySelector("img");
+  const normalSrc = img ? img.getAttribute("src") : null;
+
+  box.addEventListener("mouseenter", () => {
+    playSfx(ASSETS.sfxHover);
+    if (img && ASSETS.hoverImages[action]) img.src = ASSETS.hoverImages[action];
+  });
+  box.addEventListener("mouseleave", () => { if (img && normalSrc) img.src = normalSrc; });
+  box.addEventListener("click", () => { playSfx(ASSETS.sfxClick); handleAction(action); });
+  box.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); box.click(); }
+  });
+});
+
+// D key: hide/show outlines and labels
+window.addEventListener("keydown", e => {
+  if (e.key === "d" || e.key === "D") stage.classList.toggle("hide-debug");
+});
+
+buildCards();
+buildUniverses();
+</script>
+</body>
+</html>
